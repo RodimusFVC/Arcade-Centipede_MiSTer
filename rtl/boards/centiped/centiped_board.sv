@@ -6,6 +6,7 @@
 //  Timing and video pipeline derived from "Atari Centipede, from the schematics"
 // by Brad Parker (lisper) and the MiSTer port by Alan Steremberg.
 // Based on MAME centiped.cpp (Nicola Salmoria, BSD-3-Clause)
+// Based on MAME runaway.cpp (Mike Balfour, BSD-3-Clause)
 //  Variants (MRA index 1 byte 0):
 //    0 centiped    Atari Centipede: POKEY, trackball
 //    1 centipedj   same board, no trackball handler (joystick only)
@@ -17,6 +18,9 @@
 //    7 warlords    Atari Warlords: color PROM, quadrant colors, 8x8 sprites, 4 paddles on POKEY pots
 //    8 mazeinv     Atari Maze Invaders: Millipede board, palette through a PROM, 4 analog stick channels
 //    9 bullsdrt    Bulls Eye Darts: S2650 daughterboard, SN76496, per-column tile banks
+//   12 qwak        Atari Qwak prototype (Runaway board): 4-plane graphics, 16-entry palette RAM, 2 POKEYs
+//   13 runaway     Atari Runaway prototype: 3-plane graphics, tile bank, ER2055 EAROM, pot-pin inputs on POKEY 2
+//                  (10 / 11 = Crystal Castles, rtl/boards/ccastles/)
 //
 //  Permission is hereby granted, free of charge, to any person obtaining a
 //  copy of this software and associated documentation files (the "Software"),
@@ -39,7 +43,8 @@
 //============================================================================
 
 // ioctl index 0 layout: CPU ROM 0x00000 (64K), gfx low plane 0x10000 (8K), gfx high plane 0x12000 (8K),
-// sync PROM 0x14000 (256), color PROM 0x14100 (256)
+// sync PROM 0x14000 (256), color PROM 0x14100 (256), gfx plane 2 0x16000 (8K), gfx plane 3 0x18000 (4K)
+// (planes 2 / 3: Runaway board only; plane n = pen bit n)
 
 module centiped_board
 (
@@ -60,8 +65,8 @@ module centiped_board
     input  chip_pool_pkg::pokey_o_t  [1:0] pokey_o,
     output chip_pool_pkg::s2650_i_t        s2650_0_i,
     input  chip_pool_pkg::s2650_o_t        s2650_0_o,
-    output chip_pool_pkg::ayr_i_t          ay_0_i,
-    input  chip_pool_pkg::ay_o_t           ay_0_o,
+    output chip_pool_pkg::ay8910_i_t       ay_0_i,
+    input  chip_pool_pkg::ay8910_o_t       ay_0_o,
     output chip_pool_pkg::sn76489_i_t      sn_0_i,
     input  chip_pool_pkg::sn76489_o_t      sn_0_o,
     output chip_pool_pkg::eeprom93c46_i_t  eeprom_0_i,
@@ -70,6 +75,7 @@ module centiped_board
     input         [7:0] rom_prog_q,
     output       [12:0] rom_gfx_a,
     input         [7:0] rom_gfx_lo_q, rom_gfx_hi_q,
+    input         [7:0] rom_gfx_p2_q, rom_gfx_p3_q,
     output        [7:0] rom_sync_a,
     input         [7:0] rom_sync_q,
     output        [7:0] rom_p1_a,
@@ -117,6 +123,9 @@ wire v_bull  = variant == 8'd9;
 wire map_m   = variant == 8'd5 || v_multi || v_maze;
 wire v_mtile = map_m;
 wire v_mpal  = map_m;
+wire v_qwak  = variant == 8'd12;
+wire v_run   = variant == 8'd13;
+wire map_r   = v_qwak | v_run;
 
 reg  [2:0] ph = 3'd0;
 always @(posedge clk) ph <= ph + 3'd1;
@@ -206,6 +215,24 @@ wire [4:0] m_blk = bus_a[14:10];
 wire       b_io  = v_bull & bus_a[12];
 wire [4:0] b_blk = bus_a[11:7];
 
+// Runaway board map: 0000 RAM, 0400 playfield + sprite registers, 1000 IRQ ack, 1400 EAROM address / data,
+// 1800 EAROM control, 1C00 palette, 2000 latch (D0), 3000 switches (D7 / D6), 4000 DIP, 5000 EAROM read,
+// 6000 POKEY 1, 7000 POKEY 2, 8000-FFFF ROM (4K-block decode, mirrored below each block)
+wire [3:0] r_blk     = bus_a[15:12];
+wire       r_ram     = map_r && bus_a[15:10] == 6'b000000;
+wire       r_pf      = map_r && bus_a[15:10] == 6'b000001;
+wire       r_lo      = map_r && r_blk == 4'h1;
+wire       r_irqack  = r_lo && bus_a[11:10] == 2'b00;
+wire       r_eaadr   = v_run && r_lo && bus_a[11:10] == 2'b01;
+wire       r_eactl   = v_run && r_lo && bus_a[11:10] == 2'b10;
+wire       r_pal     = r_lo && bus_a[11:10] == 2'b11;
+wire       r_latch   = map_r && r_blk == 4'h2;
+wire       r_in      = map_r && r_blk == 4'h3;
+wire       r_dsw     = map_r && r_blk == 4'h4;
+wire       r_ear     = v_run && r_blk == 4'h5;
+wire       r_pk1     = map_r && r_blk == 4'h6;
+wire       r_pk2     = map_r && r_blk == 4'h7;
+
 reg        prg_bank = 1'b0;
 reg        gfx_hi = 1'b0;
 wire [1:0] gfx_bank = v_multi ? {gfx_hi, prg_bank} : 2'b00;
@@ -218,39 +245,42 @@ wire mp_io    = (mp_io2 | mp_ioA) && bus_a[12:6] == 7'd0;
 wire m_in_grp = v_multi ? mp_io : map_m && m_blk == 5'd8;
 wire [2:0] m_in_sel = {bus_a[5:4], bus_a[0]};
 
-wire sel_ram    = bus_mem & (map_c ? c_blk == 4'd0 : w_lo ? c_blk == 4'd0 :
+wire sel_ram    = bus_mem & (map_r ? r_ram : map_c ? c_blk == 4'd0 : w_lo ? c_blk == 4'd0 :
                              v_multi ? bus_a[15:10] == 6'd0 : map_m ? m_blk == 5'd0 :
                              b_io && bus_a[11:10] == 2'b11);
-wire sel_pf     = bus_mem & (map_c ? c_blk == 4'd1 : w_lo ? c_blk == 4'd1 :
+wire sel_pf     = bus_mem & (map_r ? r_pf : map_c ? c_blk == 4'd1 : w_lo ? c_blk == 4'd1 :
                              v_multi ? (bus_a[15:10] == 6'b000100 || (mp_win && prg_bank)) :
                              map_m ? m_blk == 5'd4 : b_io && bus_a[11:10] == 2'b10);
-wire sel_pokey1 = v_multi ? (bus_a[15:4] == 12'h140 || (mp_win && !prg_bank && bus_a[9:4] == 6'd0)) :
+// Runaway: pool POKEY slot 0 (pot comparators) = the 7000 chip (pot-pin inputs), slot 1 = the 6000 chip (DIPs on ALLPOT)
+wire sel_pokey1 = map_r   ? r_pk2 :
+                  v_multi ? (bus_a[15:4] == 12'h140 || (mp_win && !prg_bank && bus_a[9:4] == 6'd0)) :
                   map_m   ? m_blk == 5'd1 : (map_c && !v_ay && c_blk == 4'd4) || (w_lo && c_blk == 4'd4);
-wire sel_pokey2 = v_multi ? bus_a[15:4] == 12'h080 : map_m && m_blk == 5'd2;
-wire sel_dsw    = ((map_c | w_lo) && c_blk == 4'd2) || (b_io && (b_blk == 5'd0 || b_blk == 5'd6));
-wire dsw_hi     = v_bull ? b_blk == 5'd6 : bus_a[0];
+wire sel_pokey2 = map_r ? r_pk1 : v_multi ? bus_a[15:4] == 12'h080 : map_m && m_blk == 5'd2;
+wire sel_dsw    = ((map_c | w_lo) && c_blk == 4'd2) || (b_io && (b_blk == 5'd0 || b_blk == 5'd6)) || r_dsw;
+wire dsw_hi     = v_bull ? b_blk == 5'd6 : map_r ? 1'b0 : bus_a[0];
 wire sel_in     = m_in_grp ? (m_in_sel[2] == 1'b0) : ((map_c | w_lo) && c_blk == 4'd3) || (b_io && b_blk == 5'd1);
 wire [1:0] in_idx = (map_m) ? m_in_sel[1:0] : bus_a[1:0];
 wire sel_stick  = v_maze && m_in_grp && m_in_sel == 3'b100;
 wire sel_ear    = (map_m && !v_multi && m_in_grp && m_in_sel == 3'b110) ||
-                  (map_c && c_blk == 4'd5 && bus_a[9] && bus_a[8:7] == 2'b10) || (b_io && b_blk == 5'd4);
+                  (map_c && c_blk == 4'd5 && bus_a[9] && bus_a[8:7] == 2'b10) || (b_io && b_blk == 5'd4) || r_ear;
 wire sel_rand   = v_cat && c_blk == 4'd5 && bus_a[9] && bus_a[8:7] == 2'b11;
 wire sel_ay     = v_ay && c_blk == 4'd4;
 wire sel_eep    = v_multi && bus_a[15:10] == 6'b110110;
-wire sel_rom    = v_multi ? 1'b1 : v_maze ? (bus_a[14] || bus_a[13:12] == 2'b11) : map_m ? bus_a[14] :
+wire sel_rom    = map_r ? bus_a[15] :
+                  v_multi ? 1'b1 : v_maze ? (bus_a[14] || bus_a[13:12] == 2'b11) : map_m ? bus_a[14] :
                   v_war ? bus_a[14] : v_bull ? !bus_a[12] : bus_a[13];
 
 wire m_wr_grp  = map_m && bus_a[14:10] == 5'd9;
 wire wr_color  = (map_c && c_blk == 4'd5 && !bus_a[9]) || (b_io && b_blk == 5'd8);
-wire wr_pal    = m_wr_grp && bus_a[9:7] == 3'b001;
-wire wr_latch  = ((map_c | w_lo) && c_blk == 4'd7) || (m_wr_grp && bus_a[9:7] == 3'b010) || (b_io && b_blk == 5'd9);
+wire wr_pal    = (m_wr_grp && bus_a[9:7] == 3'b001) || r_pal;
+wire wr_latch  = ((map_c | w_lo) && c_blk == 4'd7) || (m_wr_grp && bus_a[9:7] == 3'b010) || (b_io && b_blk == 5'd9) || r_latch;
 wire wr_ssel   = v_maze && m_wr_grp && bus_a[9:7] == 3'b011;
-wire wr_irqack = ((map_c | w_lo) && c_blk == 4'd6) || (m_wr_grp && bus_a[9:7] == 3'b100);
+wire wr_irqack = ((map_c | w_lo) && c_blk == 4'd6) || (m_wr_grp && bus_a[9:7] == 3'b100) || r_irqack;
 wire wr_wdog   = (map_c && c_blk == 4'd8) || (v_war && bus_a[14]) || (m_wr_grp && bus_a[9:7] == 3'b101);
 wire wr_eactl  = (map_c && c_blk == 4'd5 && bus_a[9] && bus_a[8:7] == 2'b01) ||
-                 (map_m && !v_multi && m_wr_grp && bus_a[9:7] == 3'b110) || (b_io && b_blk == 5'd5);
+                 (map_m && !v_multi && m_wr_grp && bus_a[9:7] == 3'b110) || (b_io && b_blk == 5'd5) || r_eactl;
 wire wr_eaadr  = (map_c && c_blk == 4'd5 && bus_a[9] && bus_a[8:7] == 2'b00) ||
-                 (map_m && !v_multi && m_wr_grp && bus_a[9:7] == 3'b111) || (b_io && b_blk == 5'd4);
+                 (map_m && !v_multi && m_wr_grp && bus_a[9:7] == 3'b111) || (b_io && b_blk == 5'd4) || r_eaadr;
 wire wr_eepw   = v_multi && bus_a[15:11] == 5'b11010;
 wire wr_prgb   = sel_eep;
 wire wr_gfxb   = v_multi && bus_a[15:10] == 6'b110111;
@@ -262,7 +292,8 @@ wire [15:0] mp_i = {mp_j[15:13], mp_j[12] ^ ~mp_j[8], mp_j[11], mp_j[10] ^ ~mp_j
 wire [15:0] mp_src = {mp_i[15], mp_i[14], mp_i[13], mp_i[1], mp_i[8], mp_i[11], mp_i[4], mp_i[7],
                       mp_i[10], mp_i[5], mp_i[6], mp_i[9], mp_i[12], mp_i[0], mp_i[3], mp_i[2]};
 
-wire [15:0] rom_addr = v_multi ? mp_src :
+wire [15:0] rom_addr = map_r ? bus_a :
+                       v_multi ? mp_src :
                        (map_m | v_war | v_bull) ? {1'b0, bus_a[14:0]} :
                        (v_cdb && bus_a[14] && bus_a[13:11] == 3'b100) ? {1'b0, bus_a[14:0]} :
                        {2'b00, bus_a[13:0]};
@@ -303,9 +334,10 @@ assign pf_vq = pf_o.b_q;
 reg  [7:0] outlatch = 8'd0;
 always @(posedge clk) begin
     if (sys_reset) outlatch <= 8'd0;
-    else if (bus_we & wr_latch) outlatch[bus_a[2:0]] <= bus_dout[7];
+    else if (bus_we & wr_latch) outlatch[bus_a[2:0]] <= map_r ? bus_dout[0] : bus_dout[7];
 end
-wire flip     = map_m ? outlatch[6] : v_war ? 1'b0 : outlatch[7];
+wire flip     = map_m ? outlatch[6] : (v_war | map_r) ? 1'b0 : outlatch[7];
+wire r_tbank  = v_run & outlatch[5];      // Runaway: latch Q5 = tile bank
 wire tben     = (map_m && !v_maze) ? outlatch[5] : 1'b1;
 wire cntrlsel = map_m && !v_maze && outlatch[7];
 wire upright  = v_war & in0[7];
@@ -321,7 +353,7 @@ reg        vbl_d = 1'b0;
 reg  [7:0] wd_hold = 8'd0;
 always @(posedge clk) begin
     vbl_d <= vblank;
-    if (reset || v_bull || (bus_we & wr_wdog)) wd_cnt <= 4'd0;
+    if (reset || v_bull || map_r || (bus_we & wr_wdog)) wd_cnt <= 4'd0;   // Runaway: no watchdog address known
     else if (vblank & ~vbl_d & ~pause)         wd_cnt <= wd_cnt + 4'd1;
     if (wd_cnt == 4'd8 && !wd_fire) begin wd_fire <= 1'b1; wd_hold <= 8'd0; wd_cnt <= 4'd0; end
     else if (wd_fire) begin
@@ -350,7 +382,9 @@ reg  [3:0] ea_ctrl = 4'b0010;
 wire [7:0] ea_q;
 always @(posedge clk) begin
     if (sys_reset) ea_ctrl <= 4'b0010;
-    else if (bus_we & wr_eactl) ea_ctrl <= {bus_dout[3:2], ~bus_dout[1], bus_dout[0]};
+    // {CS1, C2, C1, CK}: Centipede C1 = /DB1, C2 = DB2; Runaway C1 = /DB2, C2 = DB1
+    else if (bus_we & wr_eactl) ea_ctrl <= v_run ? {bus_dout[3], bus_dout[1], ~bus_dout[2], bus_dout[0]}
+                                                 : {bus_dout[3:2], ~bus_dout[1], bus_dout[0]};
     if (bus_we & wr_eaadr) begin ea_addr <= bus_a[5:0]; ea_in <= bus_dout; end
 end
 wire [7:0] ea_nv_q, eep_nv_q;
@@ -410,6 +444,20 @@ end
 
 wire [7:0] stick_q = (stick_sel == 2'd0) ? an0 : (stick_sel == 2'd1) ? an1 : (stick_sel == 2'd2) ? an2 : an3;
 
+// Runaway switches: 3000-3007 read switch n of bank D7 (in0, bit 1 = VBLANK) on D7 and of bank D6 (in1) on D6
+wire [7:0] r_d7   = {in0[7:2], vblank, in0[0]};
+wire [7:0] r_in_q = {r_d7[bus_a[2:0]], in1[bus_a[2:0]], 6'd0};
+
+// Runaway POKEY 2 pot pins (in2): pot n reads 0x80 with its bit set, else 0. Bit 0 is a latching switch on the
+// Runaway panel: each press of the button flips it.
+reg        r_tog = 1'b1, r_tog_d = 1'b1;
+always @(posedge clk) begin
+    r_tog_d <= in2[0];
+    if (reset)                 r_tog <= 1'b1;
+    else if (r_tog_d & ~in2[0]) r_tog <= ~r_tog;
+end
+wire [7:0] r_pots = {in2[7:1], v_run ? r_tog : in2[0]};
+
 reg [15:0] lfsr = 16'hACE1;
 always @(posedge clk) lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
 
@@ -430,7 +478,12 @@ end
 wire       pk1_w = pk_ce & pk1_pend, pk2_w = pk_ce & pk2_pend;
 
 wire [7:0] pot_count1;
-wire [7:0] pot_cmp = v_war ? {4'h0, pot_count1 > an3, pot_count1 > an2, pot_count1 > an1, pot_count1 > an0} : 8'h00;
+function automatic [7:0] pot_pins(input [7:0] cnt, input [7:0] p);
+    integer i;
+    for (i = 0; i < 8; i = i + 1) pot_pins[i] = cnt > {p[i], 7'd0};
+endfunction
+wire [7:0] pot_cmp = map_r ? pot_pins(pot_count1, r_pots) :
+                     v_war ? {4'h0, pot_count1 > an3, pot_count1 > an2, pot_count1 > an1, pot_count1 > an0} : 8'h00;
 
 assign pokey1_q = pokey_o[0].dout;
 assign {p1c3, p1c2, p1c1, p1c0} = {pokey_o[0].ch3, pokey_o[0].ch2, pokey_o[0].ch1, pokey_o[0].ch0};
@@ -440,7 +493,7 @@ assign pokey2_q = pokey_o[1].dout;
 assign {p2c3, p2c2, p2c1, p2c0} = {pokey_o[1].ch3, pokey_o[1].ch2, pokey_o[1].ch1, pokey_o[1].ch0};
 
 wire [7:0] pokey1_rd = (map_m && bus_a[3:0] == 4'h8) ? dsw1 : pokey1_q;
-wire [7:0] pokey2_rd = (map_m && bus_a[3:0] == 4'h8) ? dsw2 : pokey2_q;
+wire [7:0] pokey2_rd = ((map_m | map_r) && bus_a[3:0] == 4'h8) ? dsw2 : pokey2_q;
 
 reg  [4:0] ay_div = 5'd0;
 always @(posedge clk) ay_div <= ay_div + 5'd1;
@@ -456,17 +509,17 @@ wire ay_bdir      = ay_cat_latch | ay_wr_ev;
 wire ay_bc1       = ay_cat_latch ? 1'b1 : ay_wr_ev ? ay_is_addr : 1'b1;
 wire [7:0] ay_din = ay_cat_latch ? {4'd0, bus_a[3:0]} : bus_dout;
 wire [7:0] ay_q;
-wire [9:0] ay_sound;
 
 assign ay_q = ay_0_o.dout;
-assign ay_sound = ay_0_o.sound;
 
-wire signed [15:0] ay_audio;
-jt49_dcrm2 #(.sw(16)) ay_dcrm
-(
-    .clk(clk), .cen(dc_cen), .rst(~cpu_reset_n),
-    .din({1'b0, ay_sound, 5'd0}), .dout(ay_audio)
-);
+// AY output: legacy-curve mix (32768 = full scale) with its DC offset removed (reset value = the idle level, no thump),
+// then the level of the variant's speaker route (Caterpillar 1.0; the bootleg / Magic Worm boards 2.0) at the board's level
+wire signed [17:0] ay_snd = $signed(ay_0_o.mix);
+reg  signed [32:0] ay_dc  = -33'sd402653184;
+wire signed [17:0] ay_x   = ay_snd - ay_dc[32:15];
+always @(posedge clk) if (!cpu_reset_n) ay_dc <= -33'sd402653184; else if (ay_cen) ay_dc <= ay_dc + 33'(ay_x);
+wire signed [31:0] ay_g   = ((32'(ay_x) * (v_cat ? 32'sd165 : 32'sd323)) >>> 8);
+wire signed [15:0] ay_audio = (ay_g > 32'sd32767) ? 16'sd32767 : (ay_g < -32'sd32768) ? -16'sd32768 : ay_g[15:0];
 
 wire signed [10:0] sn_sound;
 assign sn_sound = sn_0_o.sound;
@@ -481,7 +534,7 @@ function automatic [7:0] pk_dac(input [3:0] v);
 endfunction
 wire [9:0] pk1 = pk_dac(p1c0) + pk_dac(p1c1) + pk_dac(p1c2) + pk_dac(p1c3);
 wire [9:0] pk2 = pk_dac(p2c0) + pk_dac(p2c1) + pk_dac(p2c2) + pk_dac(p2c3);
-wire [15:0] pk_raw = map_m ? {1'b0, {1'b0, pk1} + {1'b0, pk2}, 4'd0} : {1'b0, pk1, 5'd0};
+wire [15:0] pk_raw = (map_m | map_r) ? {1'b0, {1'b0, pk1} + {1'b0, pk2}, 4'd0} : {1'b0, pk1, 5'd0};
 
 reg  [9:0] dc_div = 10'd0;
 always @(posedge clk) dc_div <= dc_div + 10'd1;
@@ -501,7 +554,7 @@ function automatic signed [15:0] sat_shl(input signed [15:0] x, input [1:0] k);
         sat_shl = (y > 19'sd32767) ? 16'sd32767 : (y < -19'sd32768) ? -16'sd32768 : y[15:0];
     end
 endfunction
-assign audio = v_ay ? sat_shl(ay_audio, 2'd2) : v_bull ? {sn_sound, 5'd0} : sat_shl(pokey_audio, 2'd1);
+assign audio = v_ay ? ay_audio : v_bull ? {sn_sound, 5'd0} : sat_shl(pokey_audio, 2'd1);
 
 always @* begin
     cpu_din = 8'hFF;
@@ -511,6 +564,7 @@ always @* begin
     else if (sel_pokey2)            cpu_din = pokey2_rd;
     else if (sel_dsw)               cpu_din = dsw_hi ? dsw2 : dsw1;
     else if (sel_in)                cpu_din = in_q;
+    else if (r_in)                  cpu_din = r_in_q;
     else if (sel_stick)             cpu_din = stick_q;
     else if (sel_ear)               cpu_din = ea_q;
     else if (sel_rand)              cpu_din = lfsr[7:0];
@@ -534,7 +588,7 @@ reg [3:0] cram[16];
 reg [7:0] mpal[32];
 always @(posedge clk) begin
     if (bus_we & wr_color) cram[bus_a[3:0]] <= bus_dout[3:0];
-    if (bus_we & wr_pal)   mpal[bus_a[4:0]] <= bus_dout;
+    if (bus_we & wr_pal)   mpal[map_r ? {1'b0, bus_a[3:0]} : bus_a[4:0]] <= bus_dout;
 end
 
 wire       mx     = crt_flip ^ upright;
@@ -574,7 +628,7 @@ end
 wire [7:0] msum    = vline + f_vert;
 wire       s_match = v_war ? msum[7:3] == 5'h1F : msum[7:4] == 4'hF;
 wire       s_flipy = (map_m && !v_maze) ? f_pic[7] ^ flip : f_pic[7];
-wire       t_flipy = v_mtile ? flip : f_pic[7];
+wire       t_flipy = v_mtile ? flip : v_qwak ? 1'b0 : f_pic[7];
 wire [3:0] s_row   = msum[3:0] ^ {4{s_flipy}};
 wire [2:0] t_row   = vline[2:0] ^ {3{t_flipy}};
 
@@ -582,7 +636,13 @@ wire        t_a10   = v_mtile ? f_pic[6] : 1'b0;
 wire  [8:0] b_scode = {2'b00, f_pic[0], 1'b0, f_pic[5:1]} + {b_sbank[3:0], 5'd0};
 reg  [12:0] gfx_addr;
 always @* begin
-    if (v_war)       gfx_addr = stamp ? {4'b0001, f_pic[5:0], s_row[2:0]} : {4'b0000, f_pic[5:0], t_row};
+    // Runaway: tiles 000-7FF (code {bank, pic[5:0], pic[6]}), sprites 800 + {color[6:4], pic[5:0]} * 16 (384);
+    // Qwak: sprites 000-7FF (128 codes; bit 6 = pic[6] | color[4]), tiles 800 + {pic[6:0], pic[7]} * 8
+    if (v_run)       gfx_addr = stamp ? 13'h800 + {f_color[6:4], f_pic[5:0], s_row}
+                                      : {2'b00, r_tbank, f_pic[5:0], f_pic[6], t_row};
+    else if (v_qwak) gfx_addr = stamp ? {2'b00, f_pic[6] | f_color[4], f_pic[5:0], s_row}
+                                      : {2'b01, f_pic[6:0], f_pic[7], t_row};
+    else if (v_war)  gfx_addr = stamp ? {4'b0001, f_pic[5:0], s_row[2:0]} : {4'b0000, f_pic[5:0], t_row};
     else if (v_bull) gfx_addr = stamp ? {b_scode, s_row} : {f_tbank, f_pic[5:0], t_row};
     else             gfx_addr = stamp ? {gfx_bank, f_pic[0], 1'b0, f_pic[5:1], s_row}
                                       : {gfx_bank, t_a10, 1'b1, f_pic[5:0], t_row};
@@ -592,18 +652,20 @@ wire [7:0] gfx_lo_q, gfx_hi_q;
 assign rom_gfx_a = gfx_addr;
 assign gfx_lo_q = rom_gfx_lo_q;
 assign gfx_hi_q = rom_gfx_hi_q;
+wire [7:0] gfx_p2_q = map_r  ? rom_gfx_p2_q : 8'd0;     // planes 2 / 3 hold whatever the last Runaway-board set loaded
+wire [7:0] gfx_p3_q = v_qwak ? rom_gfx_p3_q : 8'd0;
 
 function automatic [7:0] rev8(input [7:0] d);
     rev8 = {d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]};
 endfunction
 
 wire       char_end = ce_pix && hcnt[2:0] == 3'd7;
-wire       s_flipx  = (map_m && !v_maze) ? flip : v_bull ? 1'b1 : f_pic[6];
-wire       t_flipx  = v_mtile ? flip : f_pic[6];
+wire       s_flipx  = (map_m && !v_maze) ? flip : v_bull ? 1'b1 : v_qwak ? 1'b0 : f_pic[6];
+wire       t_flipx  = v_mtile ? flip : map_r ? 1'b0 : f_pic[6];
 wire       f_flipx  = (stamp ? s_flipx : t_flipx) ^ mx;
 wire       f_blank  = stamp && !s_match;
 
-reg  [7:0] sh_lo = 8'd0, sh_hi = 8'd0;
+reg  [7:0] sh_lo = 8'd0, sh_hi = 8'd0, sh_p2 = 8'd0, sh_p3 = 8'd0;
 reg        sh_spr = 1'b0;
 reg  [7:0] sh_color = 8'd0;
 reg  [1:0] sh_tcol = 2'd0;
@@ -615,6 +677,8 @@ always @(posedge clk) begin
     if (char_end) begin
         sh_lo    <= f_blank ? 8'd0 : (f_flipx ? rev8(gfx_lo_q) : gfx_lo_q);
         sh_hi    <= f_blank ? 8'd0 : (f_flipx ? rev8(gfx_hi_q) : gfx_hi_q);
+        sh_p2    <= f_blank ? 8'd0 : (f_flipx ? rev8(gfx_p2_q) : gfx_p2_q);
+        sh_p3    <= f_blank ? 8'd0 : (f_flipx ? rev8(gfx_p3_q) : gfx_p3_q);
         sh_spr   <= stamp;
         sh_color <= f_color;
         sh_tcol  <= f_pic[7:6];
@@ -624,6 +688,8 @@ always @(posedge clk) begin
     else if (ce_pix) begin
         sh_lo <= {sh_lo[6:0], 1'b0};
         sh_hi <= {sh_hi[6:0], 1'b0};
+        sh_p2 <= {sh_p2[6:0], 1'b0};
+        sh_p3 <= {sh_p3[6:0], 1'b0};
         lb_wa <= lb_wa + 8'd1;
     end
     if (char_end && hcnt == 9'h107) lb_x <= 8'd0;
@@ -631,6 +697,8 @@ always @(posedge clk) begin
 end
 
 wire [1:0] pen = {sh_hi[7], sh_lo[7]};
+wire [3:0] pen4 = {sh_p3[7], sh_p2[7], sh_hi[7], sh_lo[7]};    // Runaway board: 3 (Runaway) / 4 (Qwak) planes
+wire       pen_on = map_r ? pen4 != 4'd0 : pen != 2'd0;
 
 reg        vis = 1'b0;
 reg        disp_vbl = 1'b1;
@@ -640,8 +708,8 @@ always @(posedge clk) if (ce_pix) begin
 end
 
 wire [1:0] s_col = (pen == 2'd1) ? sh_color[1:0] : (pen == 2'd2) ? sh_color[3:2] : sh_color[5:4];
-wire [7:0] lb_wd = v_war ? {6'd0, pen} : {4'd0, sh_color[7:6], s_col};
-wire       lb_we_spr = sh_spr && pen != 2'd0 && ph == 3'd4;
+wire [7:0] lb_wd = v_war ? {6'd0, pen} : map_r ? {4'd0, pen4} : {4'd0, sh_color[7:6], s_col};
+wire       lb_we_spr = sh_spr && pen_on && ph == 3'd4;
 wire       lb_we_clr = vis && ph == 3'd5;
 wire [7:0] lb_q;
 
@@ -656,10 +724,13 @@ assign lb_q = lb_o.b_q;
 reg  [3:0] lb_pix = 4'd0;
 always @(posedge clk) if (ph == 3'd3) lb_pix <= lb_q[3:0];
 
-wire       spr_on = vis && lb_pix[1:0] != 2'd0 && lb_x[7:3] != 5'd0 && lb_x[7:3] != 5'd31;
+// Runaway board: sprites over the whole line (drawn at x and x - 256, no edge blanking); tiles pens 0-7 and
+// sprites 8-15 (Runaway), both pens 0-15 (Qwak)
+wire       spr_on = map_r ? vis && lb_pix != 4'd0 : vis && lb_pix[1:0] != 2'd0 && lb_x[7:3] != 5'd0 && lb_x[7:3] != 5'd31;
 wire [3:0] c_idx  = spr_on ? {2'b11, lb_pix[1:0]} : {2'b01, pen};
 wire [3:0] c_val  = cram[c_idx];
-wire [4:0] m_idx  = spr_on ? {1'b1, lb_pix} : {1'b0, sh_tcol, pen};
+wire [3:0] r_idx  = spr_on ? (v_run ? {1'b1, lb_pix[2:0]} : lb_pix) : (v_run ? {1'b0, pen4[2:0]} : pen4);
+wire [4:0] m_idx  = map_r ? {1'b0, r_idx} : spr_on ? {1'b1, lb_pix} : {1'b0, sh_tcol, pen};
 wire [7:0] m_val  = mpal[m_idx];
 
 wire       q_x    = crt_flip ? ~lb_x[7] : lb_x[7];
@@ -707,6 +778,10 @@ always @(posedge clk) if (ce_pix) begin
         video_r <= w3(cprom_q[7:5]);
         video_g <= w3({cprom_q[4:3], 1'b0});
         video_b <= w3(cprom_q[2:0]);
+    end else if (map_r) begin                  // inverted: B = D1:D0 (47 / 97), R = D4:D2, G = D7:D5 (21 / 47 / 97)
+        video_r <= w3(~m_val[4:2]);
+        video_g <= w3(~m_val[7:5]);
+        video_b <= w3({~m_val[1:0], 1'b0});
     end else if (v_mpal) begin
         video_r <= w3(~m_val[7:5]);
         video_g <= w3({~m_val[4:3], 1'b0});
@@ -739,13 +814,15 @@ assign pokey_i[0].addr    = pk1_w ? pk1_wa : bus_a[3:0];
 assign pokey_i[0].din     = pk1_wd;
 assign pokey_i[0].pot_in  = pot_cmp;
 assign pokey_i[1].reset_n = cpu_reset_n;
-assign pokey_i[1].ce      = pk_ce & map_m;
+assign pokey_i[1].ce      = pk_ce & (map_m | map_r);
 assign pokey_i[1].wr_en   = pk2_w;
 assign pokey_i[1].addr    = pk2_w ? pk2_wa : bus_a[3:0];
 assign pokey_i[1].din     = pk2_wd;
 assign pokey_i[1].pot_in  = 8'h00;
-assign ay_0_i.rst_n  = cpu_reset_n;
+assign ay_0_i.rst    = ~cpu_reset_n;
 assign ay_0_i.ce     = ay_cen;
+assign ay_0_i.sel    = 1'b1;
+assign ay_0_i.bc2    = 1'b1;
 assign ay_0_i.bdir   = ay_bdir;
 assign ay_0_i.bc1    = ay_bc1;
 assign ay_0_i.din    = ay_din;

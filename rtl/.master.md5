@@ -2,8 +2,8 @@ fde8f5a6ba0fe305252b947c737fbb76  rtl/art/art_resample.sv
 2f4e6a07bb125113307136ee2ce94943  rtl/art/artwork.sv
 9df3e9e342b5a11ef5d33fce145602c2  rtl/art/inflate.sv
 529a4b7784fcbbddd6a33dc48caa9567  rtl/art/png_decode.sv
-92fc1c05262a26e50ca500f2382e37af  rtl/chip_pool_pkg.sv
-90c86afff5d538e18fe2494694a598f1  rtl/mister_custom/controllers.sv
+ae23b46fae8298ea2ff41a57310c0512  rtl/chip_pool_pkg.sv
+75173b7877a50dd2ddcdcc8795a176ad  rtl/mister_custom/controllers.sv
 bab2fb9019c45977cd047d2cd94bd7ea  rtl/mister_custom/hiscore.v
 c26a74e1396eb6f13d24f31ec0f76081  rtl/mister_custom/nvram.v
 895850debf17ba33e5625674ed1c6141  rtl/mister_custom/pause.v

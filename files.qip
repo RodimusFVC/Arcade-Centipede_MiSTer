@@ -15,7 +15,8 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/art/inflate.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/rodimus/t65sv/t65sv_all.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/rodimus/pokey_cx/pokey_cx.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/rodimus/pokey_cx/pokey_glue.sv
-set_global_assignment -name QIP_FILE rtl/sound/jt49/hdl/jt49.qip
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/rodimus/ay8910sv/ay8910sv.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/rodimus/ay8910sv/ay8910sv_fleet.sv
 set_global_assignment -name QIP_FILE rtl/sound/jt89/syn/quartus/jt89_verilog.qip
 set_global_assignment -name VERILOG_FILE rtl/sound/jt49/hdl/filter/jt49_dcrm2.v
 

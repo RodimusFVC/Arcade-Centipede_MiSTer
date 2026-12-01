@@ -1,0 +1,80 @@
+<misterromdescription>
+    <name>Runaway</name>
+    <region>World</region>
+    <homebrew>no</homebrew>
+    <bootleg>no</bootleg>
+    <version></version>
+    <alternative></alternative>
+    <platform></platform>
+    <series>Runaway</series>
+    <year>1982</year>
+    <manufacturer>Atari</manufacturer>
+    <category>Shooter</category>
+
+    <setname>runaway</setname>
+    <parent>runaway</parent>
+    <mameversion>0289</mameversion>
+    <rbf>Centipede</rbf>
+    <about></about>
+
+    <resolution>15kHz</resolution>
+    <rotation>horizontal</rotation>
+    <flip>yes</flip>
+
+    <players>2 (alternating)</players>
+    <joystick>8-way</joystick>
+    <special_controls></special_controls>
+    <num_buttons>3</num_buttons>
+    <buttons names="Fire,Button 2,Button 3,-,Coin,Start 1P,Start 2P,Pause" default="A,B,X,Select,Start,R,L"/>
+
+    <switches default="A9,48,00">
+        <dip name="Service Mode" bits="0" ids="Off,On" values="1,0"/>
+        <dip name="Language" bits="1,2" ids="English,German,French,Spanish"/>
+        <dip name="Coinage" bits="3,4" ids="2C/1C,1C/1C,1C/2C,Free Play"/>
+        <dip name="Coin 3 Multiplier" bits="5,6" ids="1,4,5,6" values="3,2,1,0"/>
+        <dip name="Coin 2 Multiplier" bits="7" ids="1,2" values="1,0"/>
+        <dip name="Unknown" bits="8" ids="Off,On" values="1,0"/>
+        <dip name="Unknown" bits="9" ids="Off,On" values="1,0"/>
+        <dip name="Unknown" bits="10" ids="Off,On" values="1,0"/>
+        <dip name="Lives" bits="11,12" ids="2,3,4,5"/>
+        <dip name="Bonus Life" bits="13,14" ids="Never,Every 5000,Every 10000,Every 15000"/>
+        <dip name="Unused" bits="15" ids="Off,On" values="1,0"/>
+        <dip name="Unused" bits="16" ids="Off,On" values="1,0"/>
+        <dip name="Difficulty" bits="17" ids="Easy,Hard"/>
+        <dip name="Invincibility" bits="18" ids="Off,On"/>
+    </switches>
+
+    <!-- Index 0: ROM -->
+    <rom index="0" md5="none" zip="runaway.zip|centiped.zip">
+        <part repeat="0x8000">00</part>
+        <part crc="35794abe" name="choo8000.d1"/>
+        <part crc="0d63756d" name="choo9000.d1"/>
+        <part crc="e6806b6b" name="chooa000.e1"/>
+        <part crc="6aa52bc4" name="choob000.f1"/>
+        <part crc="452ddea2" name="chooc000" offset="0x0" length="0x1000"/>
+        <part repeat="0x2000">00</part>
+        <part crc="452ddea2" name="chooc000" offset="0x0" length="0x1000"/>
+        <part crc="225a8c5e" name="chop0"/>
+        <part crc="70389c0f" name="chop1"/>
+        <part crc="6fa3093a" name="136001-213.p4"/>
+        <part repeat="0x1F00">00</part>
+        <part crc="63655f1c" name="chop2"/>
+    </rom>
+
+    <!-- Index 1: Config -->
+    <rom index="1">
+        <part>
+            0D 08 02 00 FD FF 1F FF 15 09 00 00 00 00 00 00
+            00 00 15 00 80 11 12 17 00 00 00 06 13 14 05 00
+            07 00 00 00 00 81 82 00 00 00 00 00 00 00 00 00
+            83 84 85 86 87 88 89 8A 8B 8C 8D 8E 8F 90 91 92
+        </part>
+    </rom>
+
+    <!-- Index 4: NVRAM -->
+    <rom index="4"></rom>
+    <nvram index="4" size="64"></nvram>
+
+    <remark>Runaway (Atari, Prototype)</remark>
+    <mratimestamp>20261012000000</mratimestamp>
+</misterromdescription>

@@ -29,6 +29,7 @@ SYNC_PROM = ("136001-213.p4", "6fa3093a", "centiped")   # Atari sync PROM; same 
 
 # ioctl index 0
 CPU_BASE, GFX_LO, GFX_HI, SYNC_BASE, COLOR_BASE = 0x00000, 0x10000, 0x12000, 0x14000, 0x14100
+GFX_P2, GFX_P3 = 0x16000, 0x18000                  # Runaway board: graphics planes 2 / 3 (8K / 4K)
 
 # (machine config, init) -> board variant byte
 SUPPORTED = {
@@ -43,8 +44,12 @@ SUPPORTED = {
     ("mazeinv", "empty_init"): 8,
     ("bullsdrt", "init_bullsdrt"): 9,
     ("ccastles", "empty_init"): 10,
+    ("qwak", "empty_init"): 12,
+    ("runaway", "empty_init"): 13,
 }
 VARIANT_BY_INPUTS = {"ccastlesj": 11}               # Crystal Castles (joystick version): stick on LETA 0
+# gfx region split into equal planes, plane n (RGN_FRAC(n, N)) = pen bit n -> its ioctl window
+GFX_PLANES = {"qwak": 4, "runaway": 3}
 
 IGNORED_REGIONS = {"plds"}
 UNUSED_PROMS = {"ba40e1a9", "a5101624",            # millpac / magworma PROMs, "not used" in MAME
@@ -54,11 +59,13 @@ UNUSED_PROMS = {"ba40e1a9", "a5101624",            # millpac / magworma PROMs, "
 # every set but Magic Worm, 2026-10-13), else hiscore.dat RAM ranges through hiscore.v.
 CHIP_NVRAM = {0: 64, 1: 64, 2: 64, 3: 64, 5: 64, 8: 64, 9: 64,    # ER2055 EAROM
               6: 128,                                             # Multipede 93C46
+              13: 64,                                             # Runaway ER2055 EAROM
               10: 256, 11: 256}                                   # Crystal Castles X2212 pair
 HISCORE_DAT = Path("/CybertronMD/Mame/plugins/hiscore/hiscore.dat")
 HISCORE_HEADER_TAIL = "00 FF 00 02 00 02 00 01 11 11 00 00"
 # START_WAIT = last boot-time write to the hiscore.dat ranges (MAME write taps, 30 s, 2026-10-13) + 2 frames
-HISCORE_INIT_FRAME = {"warlords": 2, "magworm": 0}
+HISCORE_INIT_FRAME = {"warlords": 2, "magworm": 0,
+                      "qwak": 0}       # qwak: Verilator write log on 0045-0047 / 0108-010A, all writes in frame 0 (2026-12-01)
 CLK_PER_FRAME = 384 * 8 * 263                                     # Centipede board, 48.384 MHz
 
 # MAME artwork (rtl/art/artwork.sv): set -> games/mame-artwork/<zip>, used as-is. The MRA sends a 2048-byte layout
@@ -79,7 +86,10 @@ F_TB, F_PADDLE, F_STICK, F_NOJOY, F_VERT, F_ROT90 = 0x01, 0x02, 0x04, 0x08, 0x10
 
 # port order on the board: index 1 idle bytes 4-9, input map bytes 16-63
 PORTS = [("IN0",), ("IN1",), ("IN2",), ("IN3",), ("DSW1",), ("DSW2",)]
-PORTS_BY_MACHINE = {"ccastles": [("IN0",), ("IN1",), ("LETA0",), ("LETA1",), ("LETA2",), ("LETA3",)]}
+PORTS_BY_MACHINE = {"ccastles": [("IN0",), ("IN1",), ("LETA0",), ("LETA1",), ("LETA2",), ("LETA3",)],
+                    # Runaway board: switch banks 3000 D7 / D6, POKEY 2 pot pins, -, DIPs 4000, POKEY 1 ALLPOT
+                    "qwak": [("3000D7",), ("3000D6",), ("7000",), ("IN3",), ("4000",), ("6008",)],
+                    "runaway": [("3000D7",), ("3000D6",), ("7000",), ("IN3",), ("4000",), ("6008",)]}
 # Crystal Castles PROM regions (ccastles_board.sv); "addressprom" is not used by MAME
 PROM_REGIONS = {"syncprom": SYNC_BASE, "wpprom": COLOR_BASE, "priprom": COLOR_BASE + 0x100}
 BANK_HIGH = {"ccastles": 0x2000}                    # maincpu 10000-13FFF (banked A000-DFFF) -> CPU ROM 2000
@@ -100,6 +110,7 @@ IGNORED_TYPES = {"UNUSED", "UNKNOWN"}
 GAME_RE = re.compile(r'^GAME\(\s*([\w?]+),\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+),\s*\w+,\s*(\w+),\s*(ROT\d+),\s*"([^"]*)",\s*"([^"]*)",\s*([^)]*)\)', re.M)
 LOAD_RE = re.compile(r'ROM_LOAD\(\s*"([^"]+)",\s*(0x[0-9a-fA-F]+),\s*(0x[0-9a-fA-F]+),\s*(?:BAD_DUMP\s+)?CRC\(([0-9a-fA-F]+)\)')
 CONT_RE = re.compile(r'ROM_CONTINUE\(\s*(0x[0-9a-fA-F]+),\s*(0x[0-9a-fA-F]+)\s*\)')
+RELOAD_RE = re.compile(r'ROM_RELOAD\(\s*(0x[0-9a-fA-F]+),\s*(0x[0-9a-fA-F]+)\s*\)')
 IGNORE_RE = re.compile(r'ROM_IGNORE\(\s*(0x[0-9a-fA-F]+)\s*\)')
 REGION_RE = re.compile(r'ROM_REGION\(\s*(0x[0-9a-fA-F]+),\s*"([^"]+)"')
 MACRO_RE = re.compile(r'\b(PORT_\w+|INPUT_PORTS_\w+)\b(\s*\(((?:[^()"]|"[^"]*"|\([^()]*\))*)\))?')
@@ -135,6 +146,8 @@ def parse_roms(src, setname):
             nxt = dict(last, src=last["src"] + last["len"], dst=off, len=length)
             segs.append(nxt)
             last = nxt
+        elif (rl := RELOAD_RE.search(line)):             # same bytes again at another address
+            segs.append(dict(last, dst=int(rl.group(1), 16), len=int(rl.group(2), 16)))
         elif IGNORE_RE.search(line):
             for s in segs:                              # file is longer than what MAME loads: always slice it
                 if s["name"] == last["name"]:
@@ -276,6 +289,11 @@ def place(segs, g):
             have_sync |= r == "syncprom"
         elif r == "addressprom":
             continue
+        elif r in ("gfx1", "gfx") and g["machine"] in GFX_PLANES:
+            plane = s["rsize"] // GFX_PLANES[g["machine"]]
+            k = s["dst"] // plane
+            assert (s["dst"] + s["len"] - 1) // plane == k, f'{g["name"]}: {s["name"]} spans two planes'
+            out.append(dict(s, addr=[GFX_LO, GFX_HI, GFX_P2, GFX_P3][k] + s["dst"] % plane))
         elif r in ("gfx1", "gfx"):
             if s["dst"] < half < s["dst"] + s["len"]:        # one file holds both planes (Warlords): split it
                 n = half - s["dst"]
@@ -822,7 +840,7 @@ def mra(g, games, segs, build_inputs, with_art=False):
 {dip_lines}
     </switches>
 
-    <!-- Index 0: CPU 0x00000, gfx low plane 0x10000, gfx high plane 0x12000, sync PROM 0x14000, PROMs 0x14100 -->
+    <!-- Index 0: CPU 0x00000, gfx low plane 0x10000, gfx high plane 0x12000, sync PROM 0x14000, PROMs 0x14100{", gfx planes 2 / 3 0x16000 / 0x18000" if g["machine"] in GFX_PLANES else ""} -->
     <rom index="0" md5="none" zip="{zipname}">
 {part_lines(segs)}
     </rom>

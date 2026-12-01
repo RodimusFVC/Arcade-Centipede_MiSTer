@@ -6,7 +6,8 @@
 //  Only one board runs at a time (v_cc = Crystal Castles), so every CPU, sound chip, ROM store and board RAM lives
 //  here once and the active board drives it; the other board is held in reset and its pool inputs are ignored.
 //  Both boards load the same index-0 windows (program 0x00000, graphics 0x10000 / 0x12000, PROMs 0x14000-0x14200),
-//  so each ROM block holds the same bytes whichever game loads.
+//  so each ROM block holds the same bytes whichever game loads. Graphics planes 2 / 3 (0x16000 / 0x18000) are only
+//  loaded by the 3- and 4-plane Runaway boards (Runaway, Qwak).
 //
 //  Redistribution and use in source and synthesized forms, with or without modification, are permitted
 //  provided that the above copyright notice is retained. THIS SOFTWARE IS PROVIDED "AS IS" WITHOUT WARRANTY.
@@ -60,7 +61,7 @@ module centipede_dispatcher
 wire [15:0] c_prog_a, k_prog_a;
 wire [12:0] c_gfx_a, k_gfx_a;
 wire  [7:0] c_sync_a, k_sync_a, c_p1_a, k_p1_a, k_p2_a;
-wire  [7:0] prog_q, gfx_lo_q, gfx_hi_q, sync_q, p1_q, p2_q;
+wire  [7:0] prog_q, gfx_lo_q, gfx_hi_q, gfx_p2_q, gfx_p3_q, sync_q, p1_q, p2_q;
 
 dpram_dc #(.widthad_a(16)) rom_prog
 (
@@ -76,6 +77,16 @@ dpram_dc #(.widthad_a(13)) rom_gfx_hi
 (
     .clock_a(clk), .address_a(ioctl_addr[12:0]), .data_a(ioctl_dout), .wren_a(ioctl_wr0 && ioctl_addr[24:13] == 12'h009), .q_a(),
     .clock_b(clk), .address_b(v_cc ? k_gfx_a : c_gfx_a), .data_b(8'd0), .wren_b(1'b0), .q_b(gfx_hi_q)
+);
+dpram_dc #(.widthad_a(13)) rom_gfx_p2
+(
+    .clock_a(clk), .address_a(ioctl_addr[12:0]), .data_a(ioctl_dout), .wren_a(ioctl_wr0 && ioctl_addr[24:13] == 12'h00B), .q_a(),
+    .clock_b(clk), .address_b(c_gfx_a), .data_b(8'd0), .wren_b(1'b0), .q_b(gfx_p2_q)
+);
+dpram_dc #(.widthad_a(12)) rom_gfx_p3
+(
+    .clock_a(clk), .address_a(ioctl_addr[11:0]), .data_a(ioctl_dout), .wren_a(ioctl_wr0 && ioctl_addr[24:12] == 13'h0018), .q_a(),
+    .clock_b(clk), .address_b(c_gfx_a[11:0]), .data_b(8'd0), .wren_b(1'b0), .q_b(gfx_p3_q)
 );
 dpram_dc #(.widthad_a(8)) rom_sync
 (
@@ -102,8 +113,8 @@ chip_pool_pkg::pokey_i_t  [2:0] pokey_i;
 chip_pool_pkg::pokey_o_t  [2:0] pokey_o;
 chip_pool_pkg::s2650_i_t        s2650_0_i;
 chip_pool_pkg::s2650_o_t        s2650_0_o;
-chip_pool_pkg::ayr_i_t          ay_0_i;
-chip_pool_pkg::ay_o_t           ay_0_o;
+chip_pool_pkg::ay8910_i_t        ay_0_i;
+chip_pool_pkg::ay8910_o_t        ay_0_o;
 chip_pool_pkg::sn76489_i_t      sn_0_i;
 chip_pool_pkg::sn76489_o_t      sn_0_o;
 chip_pool_pkg::eeprom93c46_i_t  eeprom_0_i;
@@ -126,7 +137,9 @@ t65sv_T65 t65_0
 genvar pk;
 generate
     for (pk = 0; pk < 3; pk = pk + 1) begin : g_pokey
-        pokey_glue #(.POT_CMP(pk == 0 ? 8'h0F : 8'h00)) pokey
+        // pokey_0 pots all on the board comparator (Warlords paddles 0-3, Runaway pot-pin inputs 0-7); a pot whose
+        // pot_in stays low latches 228 at the end of the scan, the same as a pot without a comparator
+        pokey_glue #(.POT_CMP(pk == 0 ? 8'hFF : 8'h00)) pokey
         (
             .clk(clk), .ce(pokey_i[pk].ce), .enable_179(1'b1), .addr(pokey_i[pk].addr), .data_in(pokey_i[pk].din),
             .wr_en(pokey_i[pk].wr_en), .reset_n(pokey_i[pk].reset_n),
@@ -149,12 +162,9 @@ s2650sv_s2650_cpu s2650_0
     .irq(s2650_0_i.irq), .intack(s2650_0_o.intack), .ivec(8'h00), .sense(s2650_0_i.sense), .flag()
 );
 
-jt49_bus #(.COMP(3'b010)) ay_0
-(
-    .rst_n(ay_0_i.rst_n), .clk(clk), .clk_en(ay_0_i.ce), .bdir(ay_0_i.bdir), .bc1(ay_0_i.bc1), .din(ay_0_i.din), .sel(1'b1),
-    .dout(ay_0_o.dout), .sound(ay_0_o.sound), .A(ay_0_o.a), .B(ay_0_o.b), .C(ay_0_o.c), .sample(),
-    .IOA_in(ay_0_i.ioa_in), .IOA_out(), .IOB_in(ay_0_i.iob_in), .IOB_out(ay_0_o.iob_out)
-);
+// ay_0: AY-3-8910 / 8912 sound of the Centipede bootlegs (ay8910sv; default tables = legacy output, 1K loads;
+// port A read = pin read-back)
+ay8910sv_fleet #(.PORTA_PINS(1'b1)) ay_0 (.clk(clk), .i(ay_0_i), .o(ay_0_o));
 
 jt89 sn_0
 (
@@ -228,6 +238,7 @@ centiped_board board
     .s2650_0_i(s2650_0_i), .s2650_0_o(s2650_0_o), .ay_0_i(ay_0_i), .ay_0_o(ay_0_o),
     .sn_0_i(sn_0_i), .sn_0_o(sn_0_o), .eeprom_0_i(eeprom_0_i), .eeprom_0_o(eeprom_0_o),
     .rom_prog_a(c_prog_a), .rom_prog_q(prog_q), .rom_gfx_a(c_gfx_a), .rom_gfx_lo_q(gfx_lo_q), .rom_gfx_hi_q(gfx_hi_q),
+    .rom_gfx_p2_q(gfx_p2_q), .rom_gfx_p3_q(gfx_p3_q),
     .rom_sync_a(c_sync_a), .rom_sync_q(sync_q), .rom_p1_a(c_p1_a), .rom_p1_q(p1_q),
     .pr_i(c_pr_i), .pr_o(pool_o[3:0]),
     .crt_flip(crt_flip), .h_adj(h_adj), .v_adj(v_adj),
