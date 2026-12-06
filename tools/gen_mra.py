@@ -840,16 +840,16 @@ def mra(g, games, segs, build_inputs, with_art=False):
 {dip_lines}
     </switches>
 
-    <!-- Index 0: CPU 0x00000, gfx low plane 0x10000, gfx high plane 0x12000, sync PROM 0x14000, PROMs 0x14100{", gfx planes 2 / 3 0x16000 / 0x18000" if g["machine"] in GFX_PLANES else ""} -->
-    <rom index="0" md5="none" zip="{zipname}">
-{part_lines(segs)}
-    </rom>
-
     <!-- Index 1: board variant, flags, port idle levels, input map (see Arcade-Centipede.sv) -->
     <rom index="1">
         <part>
 {cfg_rows}
         </part>
+    </rom>
+
+    <!-- Index 0: CPU 0x00000, gfx low plane 0x10000, gfx high plane 0x12000, sync PROM 0x14000, PROMs 0x14100{", gfx planes 2 / 3 0x16000 / 0x18000" if g["machine"] in GFX_PLANES else ""} -->
+    <rom index="0" md5="none" zip="{zipname}">
+{part_lines(segs)}
     </rom>
 {save_xml(g, cfg)}{art_xml(art, g["rot"], {t: port_default(f) for t, f in ports.items()}) if art else ""}
     <remark>{remark(g)}</remark>

@@ -32,14 +32,6 @@
         <dip name="Service Mode" bits="1" ids="Off,On" values="1,0"/>
     </switches>
 
-    <!-- Index 0: ROM -->
-    <rom index="0" md5="none" zip="multiped.zip">
-        <part crc="8248d42c" name="cm_12a.bin"/>
-        <part crc="45613f22" name="cm_5r.bin"/>
-        <part crc="cfbc3622" name="cm_5p.bin"/>
-        <part crc="6fa3093a" name="136001-213.7e"/>
-    </rom>
-
     <!-- Index 1: Config -->
     <rom index="1">
         <part>
@@ -48,6 +40,14 @@
             04 03 02 01 15 11 12 16 0C 0B 0A 09 00 80 00 81
             00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
         </part>
+    </rom>
+
+    <!-- Index 0: ROM -->
+    <rom index="0" md5="none" zip="multiped.zip">
+        <part crc="8248d42c" name="cm_12a.bin"/>
+        <part crc="45613f22" name="cm_5r.bin"/>
+        <part crc="cfbc3622" name="cm_5p.bin"/>
+        <part crc="6fa3093a" name="136001-213.7e"/>
     </rom>
 
     <!-- Index 4: NVRAM -->

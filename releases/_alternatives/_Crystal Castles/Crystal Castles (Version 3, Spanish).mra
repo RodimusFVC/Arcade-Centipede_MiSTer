@@ -35,6 +35,16 @@
         <dip name="Cabinet" bits="4" ids="Upright,Cocktail"/>
     </switches>
 
+    <!-- Index 1: Config -->
+    <rom index="1">
+        <part>
+            0A 09 02 00 DF 1F 00 00 00 00 00 00 00 00 00 00
+            12 11 16 15 80 00 05 06 81 82 83 13 14 84 00 00
+            00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+            00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+        </part>
+    </rom>
+
     <!-- Index 0: ROM -->
     <rom index="0" md5="none" zip="ccastlesp.zip|ccastles.zip">
         <part repeat="0x2000">00</part>
@@ -49,16 +59,6 @@
         <part crc="6ed31e3b" name="82s129-136022-108.7k"/>
         <part crc="068bdc7e" name="82s129-136022-110.11l"/>
         <part crc="c29c18d9" name="82s129-136022-111.10k"/>
-    </rom>
-
-    <!-- Index 1: Config -->
-    <rom index="1">
-        <part>
-            0A 09 02 00 DF 1F 00 00 00 00 00 00 00 00 00 00
-            12 11 16 15 80 00 05 06 81 82 83 13 14 84 00 00
-            00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-            00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-        </part>
     </rom>
 
     <!-- Index 4: NVRAM -->

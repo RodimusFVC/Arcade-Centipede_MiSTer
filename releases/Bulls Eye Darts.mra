@@ -46,6 +46,16 @@
         <dip name="Unknown" bits="15" ids="Off,On" values="1,0"/>
     </switches>
 
+    <!-- Index 1: Config -->
+    <rom index="1">
+        <part>
+            09 19 02 00 30 FF 70 FF FF FF 00 00 00 00 00 00
+            00 00 00 00 00 00 00 00 13 14 05 00 00 11 12 17
+            00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+            80 81 82 83 84 85 86 87 88 89 8A 8B 8C 8D 8E 8F
+        </part>
+    </rom>
+
     <!-- Index 0: ROM -->
     <rom index="0" md5="none" zip="bullsdrt.zip|centiped.zip">
         <part crc="2729f585" name="27128.bin" offset="0x0" length="0x1000"/>
@@ -59,16 +69,6 @@
         <part crc="49a19aba" name="2764_b.bin"/>
         <part crc="361ff09d" name="2764_a.bin"/>
         <part crc="6fa3093a" name="136001-213.p4"/>
-    </rom>
-
-    <!-- Index 1: Config -->
-    <rom index="1">
-        <part>
-            09 19 02 00 30 FF 70 FF FF FF 00 00 00 00 00 00
-            00 00 00 00 00 00 00 00 13 14 05 00 00 11 12 17
-            00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-            80 81 82 83 84 85 86 87 88 89 8A 8B 8C 8D 8E 8F
-        </part>
     </rom>
 
     <!-- Index 4: NVRAM -->

@@ -39,6 +39,16 @@
         <dip name="Bonus Coins" bits="14,16" ids="None,3 credits/2 coins,5 credits/4 coins,6 credits/4 coins,6 credits/5 coins,4 credits/3 coins" values="0,1,2,3,4,5"/>
     </switches>
 
+    <!-- Index 1: Config -->
+    <rom index="1">
+        <part>
+            00 11 02 00 30 FF 00 FF 54 02 00 00 00 00 00 00
+            00 00 00 00 00 80 00 00 13 00 05 00 15 11 12 16
+            00 00 00 00 00 00 00 00 00 00 00 00 01 02 03 04
+            81 82 83 84 85 86 87 88 89 8A 8B 8C 8D 8E 8F 90
+        </part>
+    </rom>
+
     <!-- Index 0: ROM -->
     <rom index="0" md5="none" zip="centiped.zip">
         <part repeat="0x2000">00</part>
@@ -52,16 +62,6 @@
         <part crc="b1397029" name="136001-212.hj7"/>
         <part repeat="0x1800">00</part>
         <part crc="6fa3093a" name="136001-213.p4"/>
-    </rom>
-
-    <!-- Index 1: Config -->
-    <rom index="1">
-        <part>
-            00 11 02 00 30 FF 00 FF 54 02 00 00 00 00 00 00
-            00 00 00 00 00 80 00 00 13 00 05 00 15 11 12 16
-            00 00 00 00 00 00 00 00 00 00 00 00 01 02 03 04
-            81 82 83 84 85 86 87 88 89 8A 8B 8C 8D 8E 8F 90
-        </part>
     </rom>
 
     <!-- Index 4: NVRAM -->

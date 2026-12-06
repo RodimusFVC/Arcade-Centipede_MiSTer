@@ -41,6 +41,16 @@
         <dip name="Credit Minimum" bits="17" ids="1,2"/>
     </switches>
 
+    <!-- Index 1: Config -->
+    <rom index="1">
+        <part>
+            04 19 01 00 20 FF 00 FF 42 50 00 00 00 00 00 00
+            00 00 00 00 80 81 00 00 13 14 05 0D 15 12 11 16
+            00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+            82 83 84 85 86 87 88 89 8A 8B 8C 8D 8E 8F 90 91
+        </part>
+    </rom>
+
     <!-- Index 0: ROM -->
     <rom index="0" md5="none" zip="magworm.zip|centiped.zip">
         <part repeat="0x2000">00</part>
@@ -54,16 +64,6 @@
         <part crc="24558ea5" name="11005-5.c5"/>
         <part repeat="0x1800">00</part>
         <part crc="6fa3093a" name="136001-213.p4"/>
-    </rom>
-
-    <!-- Index 1: Config -->
-    <rom index="1">
-        <part>
-            04 19 01 00 20 FF 00 FF 42 50 00 00 00 00 00 00
-            00 00 00 00 80 81 00 00 13 14 05 0D 15 12 11 16
-            00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-            82 83 84 85 86 87 88 89 8A 8B 8C 8D 8E 8F 90 91
-        </part>
     </rom>
 
     <!-- Index 3: Hiscore -->
