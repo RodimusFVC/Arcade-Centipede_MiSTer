@@ -828,6 +828,7 @@ assign ay_0_i.bc1    = ay_bc1;
 assign ay_0_i.din    = ay_din;
 assign ay_0_i.ioa_in = lfsr[7:0];
 assign ay_0_i.iob_in = 8'hFF;
+assign ay_0_i.ym = 1'b0;
 assign sn_0_i.rst  = ~cpu_reset_n;
 assign sn_0_i.ce   = ay_cen;
 assign sn_0_i.wr_n = ~(s26_acc & ~s26_mio & s26_wr & ~s26_ene & s26_dc);
