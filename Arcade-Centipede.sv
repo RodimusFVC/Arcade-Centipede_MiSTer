@@ -128,7 +128,7 @@ localparam CONF_STR = {
 	"P1O[23:21],Scandoubler Fx,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
 	"-;",
 	"P2,Game Options;",
-	"H1P2O[29:28],Trackball Speed,Normal,Fast,Slow;",
+	"H1P2O[67:64],Trackball Speed,1.0x,0.75x,0.5x,0.25x,0.125x,1.25x,1.5x,2.0x,2.5x,3.0x,3.5x,4.0x,5.0x,6.0x,7.0x,8.0x;",
 	"H1P2O[30],Stick/D-pad Drives,Joystick,Trackball;",
 	"P2O[31],SNAC Trackball,Off,On;",
 	"H2P2O[63:60],Paddle Sensitivity,1.0x,0.75x,0.5x,0.25x,0.125x,1.25x,1.5x,2.0x,2.5x,3.0x,3.5x,4.0x,5.0x,6.0x,7.0x,8.0x;",
@@ -304,7 +304,7 @@ wire [1:0] tb1_sign, tb2_sign;
 ctl_trackball #(.CW(12), .OUT_W(8), .MOUSE_SH(0), .SPIN_SH(0), .STICK_RSH(3), .DPAD_STEP(6), .DZ(12), .LIVE_ANY(0)) u_tb1
 (
 	.clk(CLK_48M), .reset(1'b0), .pause(pause_cpu), .rev(2'b01), .unit_sh(v_cc ? 2'd2 : 2'd0), .base_sh(v_cc ? 4'd3 : 4'd1),
-	.speed(status[29:28]), .mouse_ev(tb_mouse_ev), .mouse_dx(tb_mouse_dx), .mouse_dy(tb_mouse_dy), .spinner(9'd0),
+	.speed(2'd0), .osd_sens(status[66:64]), .sens_fast(status[67]), .mouse_ev(tb_mouse_ev), .mouse_dx(tb_mouse_dx), .mouse_dy(tb_mouse_dy), .spinner(9'd0),
 	.quad_ce({q_v_ce & snac_en, q_h_ce & snac_en}), .quad_dir({q_v_dir, q_h_dir}),
 	.tick(frame_tick), .stick_en(stick_tb), .stick(joystick_l_analog_0), .dpad(dir1_raw),
 	.x(tb1x_o), .y(tb1y_o), .dir(tb1_sign)
@@ -312,7 +312,7 @@ ctl_trackball #(.CW(12), .OUT_W(8), .MOUSE_SH(0), .SPIN_SH(0), .STICK_RSH(3), .D
 ctl_trackball #(.CW(12), .OUT_W(8), .MOUSE_SH(0), .SPIN_SH(0), .STICK_RSH(3), .DPAD_STEP(6), .DZ(12), .LIVE_ANY(0)) u_tb2
 (
 	.clk(CLK_48M), .reset(1'b0), .pause(pause_cpu), .rev(2'b10), .unit_sh(v_cc ? 2'd2 : 2'd0), .base_sh(v_cc ? 4'd3 : 4'd1),
-	.speed(status[29:28]), .mouse_ev(1'b0), .mouse_dx(10'd0), .mouse_dy(10'd0), .spinner(9'd0),
+	.speed(2'd0), .osd_sens(status[66:64]), .sens_fast(status[67]), .mouse_ev(1'b0), .mouse_dx(10'd0), .mouse_dy(10'd0), .spinner(9'd0),
 	.quad_ce(2'b00), .quad_dir(2'b00),
 	.tick(frame_tick), .stick_en(stick_tb), .stick(joystick_l_analog_1), .dpad(dir2_raw),
 	.x(tb2x_o), .y(tb2y_o), .dir(tb2_sign)

@@ -645,6 +645,8 @@ endmodule
 //   rev[n]  : negates the mouse / spinner / tick delta of axis n
 // Output = counter >> (base_sh + 1 if speed = 2 Slow, - 1 if speed = 1 Fast), low OUT_W bits.
 // dir[n] = sign of the last change of output n (Atari trackball DIR flip-flop).
+// v6 (osd_sens / sens_fast unconnected = v5): OSD speed scales the mouse + spinner + tick motion (not quadrature):
+//   {sens_fast, osd_sens} = 1.0 .75 .5 .25 .125 1.25 1.5 2.0 / 2.5 3 3.5 4 5 6 7 8 x (0 = 1.0x, exact).
 // Pause: counters hold; motion from every source (mouse, spinner, quadrature, tick) arriving while paused is
 // discarded; dir holds. Same in v1.
 //----------------------------------------------------------------------------
@@ -666,6 +668,8 @@ module ctl_trackball #(
     input        [1:0] unit_sh,
     input        [3:0] base_sh,
     input        [1:0] speed,         // 0 Normal, 1 Fast, 2 Slow (3 = Normal)
+    input  tri0  [2:0] osd_sens,      // v6: 16-step speed (see header), 0 = 1.0x
+    input  tri0        sens_fast,
 
     input              mouse_ev,
     input        [9:0] mouse_dx,
@@ -715,8 +719,28 @@ wire signed [23:0] sp = spin_ev ? ({{16{spinner[7]}}, spinner[7:0]} <<< SPIN_SH)
 wire signed [23:0] unit = 24'sd1 <<< unit_sh;
 wire signed [23:0] qx = quad_ce[0] ? (quad_dir[0] ? -unit : unit) : 24'sd0;
 wire signed [23:0] qy = quad_ce[1] ? (quad_dir[1] ? -unit : unit) : 24'sd0;
-wire signed [23:0] ax = mx + sp + tx;
-wire signed [23:0] ay = my + ty;
+function automatic signed [23:0] osd_scale(input signed [23:0] v, input [2:0] s, input f);
+    case ({f, s})
+        4'd0:    osd_scale = v;
+        4'd1:    osd_scale = (v >>> 1) + (v >>> 2);
+        4'd2:    osd_scale = v >>> 1;
+        4'd3:    osd_scale = v >>> 2;
+        4'd4:    osd_scale = v >>> 3;
+        4'd5:    osd_scale = v + (v >>> 2);
+        4'd6:    osd_scale = v + (v >>> 1);
+        4'd7:    osd_scale = v <<< 1;
+        4'd8:    osd_scale = (v <<< 1) + (v >>> 1);
+        4'd9:    osd_scale = (v <<< 1) + v;
+        4'd10:   osd_scale = (v <<< 2) - (v >>> 1);
+        4'd11:   osd_scale = v <<< 2;
+        4'd12:   osd_scale = (v <<< 2) + v;
+        4'd13:   osd_scale = (v <<< 2) + (v <<< 1);
+        4'd14:   osd_scale = (v <<< 3) - v;
+        default: osd_scale = v <<< 3;
+    endcase
+endfunction
+wire signed [23:0] ax = osd_scale(mx + sp + tx, osd_sens, sens_fast);
+wire signed [23:0] ay = osd_scale(my + ty, osd_sens, sens_fast);
 /* verilator lint_off UNUSED */
 wire signed [23:0] dx = (rev[0] ? -ax : ax) + qx;    // low CW bits used (wrap arithmetic)
 wire signed [23:0] dy = (rev[1] ? -ay : ay) + qy;

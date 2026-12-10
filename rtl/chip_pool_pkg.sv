@@ -1683,7 +1683,7 @@ typedef struct packed {
 
 // MC68705P3 / P5 / R3 MCU (rtl/rodimus/mc68705p3, ours; every port; R3 = the module's R3 parameter). reset is on the
 // bus. ce_4m = the oscillator pulse. rom_wr / rom_addr / rom_data load the internal EPROM (the core's MCU download;
-// P3 2K = rom_addr[10:0], R3 4K). Superset (2026-12-10, R3): pc_* 8 bits (P3 uses [3:0]), rom_addr 12 bits, pd_in
+// P3 2K = rom_addr[10:0], R3 4K). Superset for the R3: pc_* 8 bits (P3 uses [3:0]), rom_addr 12 bits, pd_in
 // (port D) and an_in (A/D inputs AN3..AN0) are R3 only: P3 cores tie them (pd_in / an_in all 1s)
 typedef struct packed {
     logic        reset;
