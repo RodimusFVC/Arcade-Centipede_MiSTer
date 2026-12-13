@@ -331,7 +331,7 @@ wire [9:0] pk2 = pk_dac(p2c0) + pk_dac(p2c1) + pk_dac(p2c2) + pk_dac(p2c3);
 reg  [9:0] dc_div = 10'd0;
 always @(posedge clk) dc_div <= dc_div + 10'd1;
 wire signed [15:0] pk_ac;
-jt49_dcrm2 #(.sw(16)) pk_dcrm
+dc_block #(.DW(16), .K(10), .UNS(1)) pk_dcrm
 (
     .clk(clk), .cen(dc_div == 10'd0), .rst(~cpu_reset_n),
     .din({1'b0, {1'b0, pk1} + {1'b0, pk2}, 4'd0}), .dout(pk_ac)

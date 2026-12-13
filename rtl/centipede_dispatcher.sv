@@ -166,9 +166,9 @@ s2650sv_s2650_cpu s2650_0
 // port A read = pin read-back)
 ay8910sv_fleet #(.PORTA_PINS(1'b1)) ay_0 (.clk(clk), .i(ay_0_i), .o(ay_0_o));
 
-jt89 sn_0
+sn76489sv #(.VARIANT(2)) sn_0                         // SN76496 (Bull's Eye Darts); unipolar 0..1020, the board AC-couples
 (
-    .rst(sn_0_i.rst), .clk(clk), .clk_en(sn_0_i.ce), .wr_n(sn_0_i.wr_n), .cs_n(sn_0_i.cs_n), .din(sn_0_i.din),
+    .rst(sn_0_i.rst), .clk(clk), .ce(sn_0_i.ce), .wr_n(sn_0_i.wr_n), .cs_n(sn_0_i.cs_n), .din(sn_0_i.din),
     .sound(sn_0_o.sound), .ready(sn_0_o.ready)
 );
 

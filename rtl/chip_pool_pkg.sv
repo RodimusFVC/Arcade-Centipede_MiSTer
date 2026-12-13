@@ -198,8 +198,8 @@ typedef struct packed {
     logic        inte;                    // IFF1 (an 8080 board's INTE pin)
 } z80pa_o_t;
 
-// SN76489 family PSG: chips-repo sn76489sv (VARIANT = the chip) or jt89 (INTERPOL16 0, MODE 0), same pins. sn76489sv's
-// sound is the real chip's 0..1020 (jt89: +-1020). rst is on the bus: some boards reset their PSGs on power-on only
+// SN76489 family PSG: chips-repo sn76489sv (VARIANT = the chip). Its sound is the real
+// chip's 0..1020 (unipolar: the board removes the DC). rst is on the bus: some boards reset their PSGs on power-on only
 typedef struct packed {
     logic        rst;
     logic        ce;
@@ -209,7 +209,7 @@ typedef struct packed {
 } sn76489_i_t;
 
 typedef struct packed {
-    logic [10:0] sound;                 // signed field: sn76489sv 0..1020, jt89 +-1020
+    logic [10:0] sound;                 // sn76489sv drives 0..1020
     logic        ready;
 } sn76489_o_t;
 
@@ -319,7 +319,7 @@ typedef struct packed {
     logic [11:0] pmem_a;
 } mcs48bus_o_t;
 
-// MC6800 / M6802 (jt680x, 6802 microcode; ext_halt and the 6801 on-chip interrupts inactive). rst is on the bus:
+// MC6800 / M6802 (chips-repo m6800sv; ext_halt and the 6801 on-chip interrupts inactive). rst is on the bus:
 // Space Invaders' 8080 board resets it with its watchdog and holds it in reset on sets that do not use it
 typedef struct packed {
     logic        rst;
@@ -369,53 +369,6 @@ typedef struct packed {
     logic  [7:0] p1_out, p2_out, p3_out, p4_out, p5_out, p6_out, p7_out;
     logic  [7:0] p1_ddr, p2_ddr, p3_ddr, p4_ddr, p5_ddr, p6_ddr, p7_ddr;
 } m680x_o_t;
-
-// MC6803 (rtl/rodimus/m6803 around jt680x, 6801 microcode): expanded multiplexed mode, external ROM; on-chip
-// registers 0x00-0x1F and RAM 0x80-0xFF, everything else is an external access (x_cs). cen = crystal rate (4 x E)
-typedef struct packed {
-    logic        cen;
-    logic        irq;
-    logic        nmi;
-    logic  [7:0] xdin;
-    logic  [7:0] p1_in;
-    logic  [4:0] p2_in;
-    logic  [2:0] mode;
-} m6803_i_t;
-
-typedef struct packed {
-    logic [15:0] addr;
-    logic  [7:0] dout;
-    logic        wr;
-    logic        x_cs;
-    logic  [7:0] p1_out;
-    logic  [4:0] p2_out;
-} m6803_o_t;
-
-// HD63701 (jtframe_6801mcu, MODEL "HD63701V"): rom_data comes from the dispatcher's ROM block
-typedef struct packed {
-    logic        rst;
-    logic        cen;
-    logic        cen_tmr;
-    logic        irq;
-    logic        nmi;
-    logic  [7:0] xdin;
-    logic  [7:0] p1_din;
-    logic  [4:0] p2_din;
-    logic  [7:0] p3_din;
-    logic  [7:0] p4_din;
-} hd63701_i_t;
-
-typedef struct packed {
-    logic [15:0] addr;
-    logic  [7:0] dout;
-    logic        wr;
-    logic        x_cs;
-    logic        ba;
-    logic  [7:0] p1_dout;
-    logic  [4:0] p2_dout;
-    logic  [7:0] p3_dout;
-    logic  [7:0] p4_dout;
-} hd63701_o_t;
 
 // Namco CUS30 (jtcus30): b* = main CPU bus, s* = sound CPU bus; snd_l / snd_r are signed
 typedef struct packed {
@@ -596,20 +549,6 @@ typedef struct packed {
     logic [11:0] signal;                // signed
 } msm5205_o_t;
 
-// MSM5205 ADPCM (rtl/sound/jt5205, Jose Tejada): cen = the chip's 384 kHz clock, sel = S1/S2 prescaler pins,
-// rst = RESET pin. irq = the VCK strobe (sample rate) that feeds the sound CPU's NMI; vclk = the VCK pin level.
-typedef struct packed {
-    logic        rst;
-    logic        cen;
-    logic  [1:0] sel;
-    logic  [3:0] din;
-} jt5205_i_t;
-
-typedef struct packed {
-    logic [11:0] sound;                 // signed
-    logic        irq;
-    logic        vclk;
-} jt5205_o_t;
 
 // Z80 / 8085 (t80sv_T80pa_phx, Mode 0: runtime I8080 = 8080 mode, I8085 = 8085 RIM / SIM / SOD and the RST 5.5 / 6.5 /
 // 7.5 / TRAP interrupts). BUSRQ_n inactive. rst = a board-driven reset pulse: every dispatcher ORs it into the CPU reset
@@ -850,29 +789,52 @@ typedef struct packed {
     logic        sk_en;
 } t400_o_t;
 
-// YM2203 (jt03, YM2203_LUMPED 0). rst is on the bus: ninjakd2's sound reset. The SSG is AY-3-8910 register- and
-// port-compatible, so the pair can also stand in for two AY8910s
+// Yamaha YM2608 OPNA (rtl/rodimus/ym2608sv on ym2203sv_core OPNA + fmsv, ours; SSG inside the chip). rst = power-on;
+// ic_n falling edge = /IC reset. ce = master clock enable (8 MHz on wc90). cs_n / we_n: a write happens when the
+// strobe ends, with a1 / a0 / din of its last clk; cs_n / rd_n: a read's side effects (upper status, ADPCM-B data)
+// happen when the strobe ends, dout is live for the current a1 / a0. ra_* = the chip's internal rhythm ROM (8 KB),
+// mb_* = ADPCM-B memory (byte address, mb_we = write): request held with the address until the clk of the ack, low
+// >= 1 clk between requests. Outputs at clock / 24: fm_l / fm_r (FM + ADPCM, signed, 32768 = full scale) with fm_ce,
+// ssg (SSG mixed, 0..32764) with sample_ce; ports as ym2203sv_o_t
 typedef struct packed {
     logic        rst;
     logic        ce;
+    logic        ic_n;
     logic        cs_n;
-    logic        wr_n;
-    logic        addr;
+    logic        we_n;
+    logic        rd_n;
+    logic        a0;
+    logic        a1;
     logic  [7:0] din;
     logic  [7:0] ioa_in;
     logic  [7:0] iob_in;
-} ym2203_i_t;
-
+    logic        ra_ack;
+    logic  [7:0] ra_data;
+    logic        mb_ack;
+    logic  [7:0] mb_rdata;
+} ym2608_i_t;
 typedef struct packed {
     logic  [7:0] dout;
     logic        irq_n;
     logic  [7:0] ioa_out;
     logic  [7:0] iob_out;
-    logic        ioa_oe;                // port is an output (SSG register 7 bit 6 / 7)
+    logic        ioa_oe;
     logic        iob_oe;
-    logic  [9:0] psg_snd;               // SSG only, unsigned
-    logic [15:0] snd;                   // FM + SSG, signed
-} ym2203_o_t;
+    logic        ioa_wr;
+    logic        iob_wr;
+    logic        ra_req;
+    logic [12:0] ra_addr;
+    logic        mb_req;
+    logic        mb_we;
+    logic [23:0] mb_addr;
+    logic  [7:0] mb_wdata;
+    logic signed [15:0] fm_l;
+    logic signed [15:0] fm_r;
+    logic        fm_ce;
+    logic [15:0] ssg;
+    logic        sample_ce;
+    logic        ovf;
+} ym2608_o_t;
 
 // Dual-port RAM block (dpram_dc, true dual port, both ports read/write). One bus shape for every pooled RAM:
 // each instance uses the low widthad address bits and its width_a data bits; be is used by the 32-bit ones only
@@ -1586,6 +1548,56 @@ typedef i8088_o_t v20_o_t;
 typedef i8086_i_t v30_i_t;
 typedef i8086_o_t v30_o_t;
 
+// NEC V35 (uPD70330; x86sv, rtl/x86sv35_fleet.sv x86sv_v35): the chip's own pins (NEC V25/V35 hardware UM U13030E,
+// 2.1.2 and table 5-1 (b)). ce = one oscillator clock fX (X1); the chip divides it to the system clock fCLK =
+// fX / 2, / 4 or / 8 by PRC.PCK (UM 8.2; reset / 8). The multiplexed address pins
+// (A9/A1 .. A17/A18, A19, A18/UBE) are given demultiplexed: addr is the full physical address of the current bus cycle.
+// Ports: one bit per pin; a pin's shared function (NMI, INTP0-2, POLL / INT, READY, DMARQ / HLDRQ in; TOUT, SCK0,
+// INTAK, DMAAK / TC / HLDAK, CLKOUT out) is the same pin, selected inside the chip by PMCn / PMn as on the silicon.
+//   P0: P00-P06, P07 / CLKOUT
+//   P1: P10 / NMI, P11 / INTP0, P12 / INTP1, P13 / INTP2 / INTAK, P14 / POLL / INT, P15 / TOUT, P16 / SCK0, P17 / READY
+//   P2: P20 / DMARQ0, P21 / DMAAK0, P22 / TC0, P23 / DMARQ1, P24 / DMAAK1, P25 / TC1, P26 / HLDAK, P27 / HLDRQ
+//   PT: PT0-PT7 comparator inputs, given as the comparator result (1 = pin above the VTH threshold chosen by PMT).
+// Opcode decryption (Irem / Nanao secure V35, a 256-byte table per part): in secure mode (MF = 0) every opcode byte
+// the CPU takes from its queue is sent out on dec_a and the byte on dec_q is executed instead (combinational lookup,
+// same clock); operands, ModRM and immediates are not translated. A plain V35: tie dec_q = dec_a (never in secure mode).
+typedef struct packed {
+    logic        reset;                 // RESET pin, active high here
+    logic        ce;                    // one oscillator clock fX (X1); fCLK = fX / 2 / 4 / 8 by PRC.PCK
+    logic [15:0] din;                   // D15-D0 read data, taken in the bus cycle's data clock
+    logic  [7:0] p0_i;                  // port pins as read (input mode / shared input functions)
+    logic  [7:0] p1_i;                  // P10 = NMI, P11-P13 = INTP0-2, P14 = POLL / INT, P17 = READY
+    logic  [7:0] p2_i;                  // P20 = DMARQ0, P23 = DMARQ1, P27 = HLDRQ
+    logic  [7:0] pt_i;                  // PT0-PT7 comparator results
+    logic  [1:0] rxd;                   // RXD1, RXD0
+    logic  [1:0] cts_i;                 // CTS1, CTS0 (CTS0 = reception clock in I/O interface mode)
+    logic  [7:0] dec_q;                 // decrypted opcode for dec_a (tie to dec_a when unused)
+    logic        sec;                   // secure (encrypted) part: resets into secure mode (MF = 0), interrupts and
+                                        // bank switches return to it, BRKS enters it; 0 = plain V35 (MF stays 1)
+} v35_i_t;
+typedef struct packed {
+    logic [19:0] addr;                  // physical address of the current bus cycle (demultiplexed)
+    logic        ube_n;                 // UBE: high-order bank (D15-D8) selected; A0 low = low-order bank
+    logic        r_w;                   // R/W: 1 read, 0 write
+    logic        mreq_n;                // MREQ: bus cycle started
+    logic        mstb_n;                // MSTB: memory read / write strobe
+    logic        iostb_n;               // IOSTB: I/O read / write strobe
+    logic        refrq_n;               // REFRQ: refresh cycle
+    logic [15:0] dout;                  // D15-D0 write data
+    logic        d_oe;                  // data bus driven by the V35
+    logic  [7:0] p0_o;                  // port pin output values (output mode / shared output functions)
+    logic  [7:0] p0_oe;                 //   1 = pin driven by the V35
+    logic  [7:0] p1_o;                  // P13 = INTAK, P15 = TOUT, P16 = SCK0
+    logic  [7:0] p1_oe;
+    logic  [7:0] p2_o;                  // P21 = DMAAK0, P22 = TC0, P24 = DMAAK1, P25 = TC1, P26 = HLDAK
+    logic  [7:0] p2_oe;
+    logic  [1:0] txd;                   // TXD1, TXD0
+    logic        cts0_o;                // CTS0 as reception clock output (I/O interface mode)
+    logic        cts0_oe;
+    logic  [7:0] dec_a;                 // opcode byte to decrypt
+    logic        dec_sec;               // secure mode (MF = 0): dec_q is used
+} v35_o_t;
+
 // Votrax SC-01 / SC-01A (rtl/sound/sc01, ours); the internal ROM is a dispatcher ROM block
 typedef struct packed {
     logic        reset;
@@ -1613,12 +1625,16 @@ typedef struct packed {
     logic        trg_en;
     logic        inta;
     logic        reti;
+    logic        iei_n;                 // daisy chain: 1 = a higher-priority device is in service (chip IEI low);
+                                        // 0 / '0 idle = top of the chain. Dispatcher: .iei(~iei_n)
 } z80ctc_i_t;
 typedef struct packed {
     logic  [7:0] dout;
     logic        int_n;
     logic  [7:0] ack_vector;
     logic  [3:0] zc_to;                 // ZC/TO pulse per channel
+    logic        ieo;                   // daisy out: next device's iei_n = ~ieo
+    logic        ack_oe;                // 1: this CTC answered the last inta; drive ack_vector in that INTA cycle
 } z80ctc_o_t;
 
 // Intel 8255 PPI (rtl/rodimus/i8255, every pin; TRI_PA / TRI_PB / TRI_PC set in the dispatcher). reset is on the bus.
@@ -1657,6 +1673,11 @@ typedef struct packed {
     logic  [7:0] pa_in;
     logic  [7:0] pb_in;
     logic        astb_n;
+    logic        bstb_n;                // port B strobe from the peripheral (as astb_n)
+    logic        iei_n;                 // daisy chain: 1 = a higher-priority device is in service (chip IEI low);
+                                        // 0 / '0 idle = top of the chain. Dispatcher: .iei(~iei_n)
+    logic        inta;                  // 1-clk: IM 2 acknowledge (M1 + IORQ) began
+    logic        reti;                  // 1-clk: RETI (ED 4D) fetched
 } z80pio_i_t;
 typedef struct packed {
     logic  [7:0] dout;
@@ -1665,6 +1686,10 @@ typedef struct packed {
     logic        pa_upd;
     logic        pb_upd;
     logic        ardy;
+    logic        ieo;                   // daisy out: next device's iei_n = ~ieo
+    logic        int_n;                 // /INT: AND every chained device's int_n into the CPU's
+    logic  [7:0] ack_vector;            // vector of the last acknowledge this PIO answered
+    logic        ack_oe;                // 1: this PIO answered the last inta; drive ack_vector in that INTA cycle
 } z80pio_o_t;
 
 // MM54104 Digitalker (rtl/rodimus/digitalker). reset is on the bus; the 1 MHz stream tick (ce) and the speech ROM
@@ -2175,9 +2200,11 @@ typedef struct packed {
 // power-on reset). ce = chip clock (phiM) enable: one sample per 72 ce (maniach: 3 MHz). cs_n / we_n / rd_n / a0 /
 // din = the chip's bus: a write happens when the /CS + /WR strobe ends, with A0 / D of its last clk (A0 0 = address,
 // 1 = data); rd_n has no effect on these types (dout is live: status for A0 = 0, 0xFF for A0 = 1). ic_n = /IC: a
-// falling edge resets registers, voices and timers (tie 1 if the board never pulses it). Outputs: dout = read data,
-// irq_n = /IRQ (timer A / B flags), snd = sound (signed; 32768 = full scale), sample_ce = one clk when snd
-// changes, ovf = sticky: a bus event was dropped (write rate outside the chip README's contract)
+// falling edge resets registers, voices and timers (tie 1 if the board never pulses it). opl2 = chip select of a
+// TYPE 2 instance (1 = YM3812, 0 = YM3526), taken while rst is high; ignored by TYPE 0 / 1; last field, so 0 = YM3526 /
+// no change (tie 0 where unused). Outputs: dout = read data, irq_n = /IRQ (timer A / B flags), snd = sound (signed;
+// 32768 = full scale), sample_ce = one clk when snd changes, ovf = sticky: a bus event was dropped (write rate outside
+// the chip README's contract)
 typedef struct packed {
     logic        rst;
     logic        ce;
@@ -2187,6 +2214,7 @@ typedef struct packed {
     logic        a0;
     logic  [7:0] din;
     logic        ic_n;
+    logic        opl2;
 } ym3526_i_t;
 
 typedef struct packed {
@@ -2547,5 +2575,48 @@ typedef struct packed {
     logic        dac_wr;
     logic signed [15:0] sample;
 } m72audio_o_t;
+
+// MB8421 / MB8431 dual-port SRAM mailbox interrupts (Rodimus_Chips_MiSTer mb8421sv, rtl/rodimus/mb8421sv). The storage
+// is the board's RAM (pool blocks); every access is reported: l_acc / r_acc = one-clock strobes with we + word
+// address. Left write to the last word sets INTR (right read of it clears), right write to the word before sets INTL
+// (left read clears). The fleet wrapper is AW = 11 (MB8421, MB8431 pair)
+typedef struct packed {
+    logic        rst;
+    logic        l_acc;
+    logic        l_we;
+    logic [10:0] l_addr;
+    logic        r_acc;
+    logic        r_we;
+    logic [10:0] r_addr;
+} mb8421_i_t;
+typedef struct packed {
+    logic        intl;
+    logic        intr;
+} mb8421_o_t;
+
+// NEC uPD4701A 2-axis incremental encoder counter (Rodimus_Chips_MiSTer upd4701sv, rtl/rodimus/upd4701sv): pins as on
+// the chip (cs_n, xy, ul, resetx / resety levels, left_n / right_n / middle_n), the quadrature pins replaced by counts:
+// x_stb / y_stb one-clock strobes with a 12-bit two's-complement delta. Out: d (valid while cs_n is low; /CS falling
+// latches), cf_n, sf_n
+typedef struct packed {
+    logic        rst;
+    logic        cs_n;
+    logic        xy;
+    logic        ul;
+    logic        resetx;
+    logic        resety;
+    logic        x_stb;
+    logic [11:0] x_d;
+    logic        y_stb;
+    logic [11:0] y_d;
+    logic        left_n;
+    logic        right_n;
+    logic        middle_n;
+} upd4701_i_t;
+typedef struct packed {
+    logic  [7:0] d;
+    logic        cf_n;
+    logic        sf_n;
+} upd4701_o_t;
 
 endpackage

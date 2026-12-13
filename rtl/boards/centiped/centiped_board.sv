@@ -521,8 +521,6 @@ always @(posedge clk) if (!cpu_reset_n) ay_dc <= -33'sd402653184; else if (ay_ce
 wire signed [31:0] ay_g   = ((32'(ay_x) * (v_cat ? 32'sd165 : 32'sd323)) >>> 8);
 wire signed [15:0] ay_audio = (ay_g > 32'sd32767) ? 16'sd32767 : (ay_g < -32'sd32768) ? -16'sd32768 : ay_g[15:0];
 
-wire signed [10:0] sn_sound;
-assign sn_sound = sn_0_o.sound;
 
 function automatic [7:0] pk_dac(input [3:0] v);
     case (v)
@@ -539,8 +537,13 @@ wire [15:0] pk_raw = (map_m | map_r) ? {1'b0, {1'b0, pk1} + {1'b0, pk2}, 4'd0} :
 reg  [9:0] dc_div = 10'd0;
 always @(posedge clk) dc_div <= dc_div + 10'd1;
 wire dc_cen = dc_div == 10'd0;
+// SN76496 (sn76489sv): unipolar 0..1020 -> DC removed (dc_block) -> x2 = the +-1020 swing the mix below expects
+wire signed [11:0] sn_ac;
+dc_block #(.DW(12), .K(10), .UNS(1)) sn_dcrm(.clk(clk), .cen(dc_cen), .rst(~cpu_reset_n), .din({1'b0, sn_0_o.sound}), .dout(sn_ac));
+wire signed [12:0] sn_x2 = {sn_ac, 1'b0};
+wire signed [10:0] sn_sound = (sn_x2 > 13'sd1023) ? 11'sd1023 : (sn_x2 < -13'sd1024) ? -11'sd1024 : sn_x2[10:0];
 wire signed [15:0] pk_ac;
-jt49_dcrm2 #(.sw(16)) pk_dcrm(.clk(clk), .cen(dc_cen), .rst(~cpu_reset_n), .din(pk_raw), .dout(pk_ac));
+dc_block #(.DW(16), .K(10), .UNS(1)) pk_dcrm(.clk(clk), .cen(dc_cen), .rst(~cpu_reset_n), .din(pk_raw), .dout(pk_ac));
 
 reg  signed [15:0] pk_lp = 16'sd0;
 wire signed [31:0] pk_step = ($signed({pk_ac[15], pk_ac}) - $signed({pk_lp[15], pk_lp})) * 32'sd2575;
